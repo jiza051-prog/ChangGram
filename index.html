@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ChangGram</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,sans-serif}
+body{background:#101a1c;color:#fff;padding:14px 14px 100px}
+header{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.logo{font-size:24px;font-weight:900;margin-right:auto}.logo b{color:#3ee6b0}
+.pill{background:#1d2d30;border-radius:20px;padding:8px 14px;font-weight:700}
+button{border:0;border-radius:16px;padding:13px 18px;font-weight:800;font-size:16px;color:#06231a;background:#3ee6b0}
+button:disabled{opacity:.4}
+.card{background:#1d2d30;border-radius:22px;padding:18px;margin-bottom:14px;text-align:center}
+.banner{background:linear-gradient(135deg,#0f766e,#1e3a8a);text-align:left}
+.banner p{margin:6px 0 12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{height:170px;border-radius:22px;font-size:20px;color:#fff;background:linear-gradient(160deg,#7c3aed,#1e1b4b)}
+.tile span{display:block;font-size:64px}
+.big{font-size:64px;margin:18px 0;font-weight:900}
+.wide{width:100%;margin-top:10px}
+nav{position:fixed;left:12px;right:12px;bottom:12px;display:flex;background:#1d2d30;border-radius:28px;padding:6px}
+nav button{flex:1;background:none;color:#9fb4b4;font-size:14px;padding:12px 4px}
+nav button.on{background:#2c4448;color:#fff}
+section{display:none}section.on{display:block}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Chang<b>Gram</b></div>
+  <div class="pill">🪙 <span id="bal">0</span></div>
+</header>
+
+<section id="games" class="on">
+  <div class="card banner">
+    <h2>Поддержи ChangGram</h2>
+    <p>Добровольный донат звёздами. Монеты и призы за него не даются.</p>
+    <button onclick="donate()">⭐ Поддержать</button>
+  </div>
+  <h2 style="margin-bottom:12px">Игры</h2>
+  <div class="grid">
+    <button class="tile" onclick="show('upgrade')"><span>⚡</span>Апгрейд</button>
+    <button class="tile" onclick="show('rocket')"><span>🚀</span>Ракета</button>
+  </div>
+</section>
+
+<section id="upgrade">
+  <div class="card">
+    <h2>Апгрейд ×2</h2>
+    <div class="big" id="upRes">⚡</div>
+    <p>Ставка 100 монет, шанс 45%</p>
+    <button class="wide" onclick="upgrade()">Играть</button>
+  </div>
+</section>
+
+<section id="rocket">
+  <div class="card">
+    <h2>Ракета</h2>
+    <div class="big" id="mult">×1.00</div>
+    <p id="rInfo">Ставка 100 монет. Заберите до взрыва.</p>
+    <button class="wide" id="rBtn" onclick="rocket()">Старт</button>
+  </div>
+</section>
+
+<section id="cases">
+  <div class="card">
+    <h2>Бесплатный кейс</h2>
+    <div class="big" id="caseRes">🎁</div>
+    <button class="wide" onclick="openCase()">Открыть (раз в час)</button>
+  </div>
+</section>
+
+<section id="bonus">
+  <div class="card">
+    <h2>Ежедневный бонус</h2>
+    <div class="big">🪙</div>
+    <button class="wide" onclick="daily()">Забрать 500</button>
+  </div>
+</section>
+
+<nav>
+  <button class="on" data-tab="games" onclick="show('games')">Игры</button>
+  <button data-tab="cases" onclick="show('cases')">Кейсы</button>
+  <button data-tab="bonus" onclick="show('bonus')">Бонусы</button>
+</nav>
+
+<script>
+const BOT = "ChangGram_bot"; // имя бота без @
+const tg = window.Telegram?.WebApp;
+tg?.ready(); tg?.expand();
+
+let s = {bal:1000, caseAt:0, dayAt:0};
+try { s = {...s, ...JSON.parse(localStorage.getItem('cg'))}; } catch(e) {}
+
+const $ = id => document.getElementById(id);
+function save(){ $('bal').textContent = s.bal; try{localStorage.setItem('cg',JSON.stringify(s))}catch(e){} }
+function say(t){ tg?.isVersionAtLeast?.('6.2') ? tg.showAlert(t) : alert(t); }
+function show(id){
+  document.querySelectorAll('section').forEach(e=>e.classList.toggle('on',e.id===id));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));
+}
+function pay(n){
+  if(s.bal<n){say('Не хватает монет. Заберите бонус или откройте кейс.');return false}
+  s.bal-=n; save(); return true;
+}
+function upgrade(){
+  if(!pay(100))return;
+  const win = Math.random()<0.45;
+  if(win)s.bal+=200;
+  $('upRes').textContent = win?'+200 🎉':'💨';
+  save();
+}
+let timer=null, m=1, crashAt=1;
+function rocket(){
+  if(timer){ // забрать
+    const got=Math.floor(100*m); s.bal+=got; save(); stop('Вы забрали '+got); return;
+  }
+  if(!pay(100))return;
+  m=1; crashAt=Math.max(1, 0.95/(1-Math.random()));
+  $('rBtn').textContent='Забрать'; $('rInfo').textContent='Летим...';
+  timer=setInterval(()=>{
+    m*=1.02;
+    if(m>=crashAt){m=crashAt; stop('Взрыв 💥')}
+    $('mult').textContent='×'+m.toFixed(2);
+  },100);
+}
+function stop(text){ clearInterval(timer); timer=null; $('rBtn').textContent='Старт'; $('rInfo').textContent=text; }
+function openCase(){
+  if(Date.now()-s.caseAt<36e5)return say('Кейс будет доступен позже.');
+  const p=[50,100,100,200,300,1000][Math.floor(Math.random()*6)];
+  s.bal+=p; s.caseAt=Date.now(); $('caseRes').textContent='+'+p; save();
+}
+function daily(){
+  if(Date.now()-s.dayAt<864e5)return say('Бонус уже получен, приходите завтра.');
+  s.bal+=500; s.dayAt=Date.now(); save(); say('+500 монет');
+}
+function donate(){
+  const url='https://t.me/'+BOT+'?start=donate';
+  if(tg?.initData){ tg.openTelegramLink(url); tg.close(); } else location.href=url;
+}
+save();
+</script>
+</body>
+</html>
